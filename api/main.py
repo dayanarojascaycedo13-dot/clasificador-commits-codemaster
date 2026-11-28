@@ -1,17 +1,8 @@
-from pathlib import Path
 import os
 import requests
 import psycopg
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-
-env_path = Path(__file__).resolve().parent.parent / ".env"
-if env_path.exists():
-    for line in env_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            key, val = line.split("=", 1)
-            os.environ.setdefault(key.strip(), val.strip())
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
 MODEL_NAME = os.getenv("MODEL_NAME", "qwen2.5:0.5b")
@@ -22,7 +13,7 @@ DB_DSN = (
     f"password={os.getenv('POSTGRES_PASSWORD', 'commits_pass')}"
 )
 
-ALLOWED_TYPES = {"feat", "fix", "docs", "chore", "refactor", "test"}
+VALID_TYPES = {"feat", "fix", "docs", "chore", "refactor", "test"}
 
 app = FastAPI(title="Clasificador de Commits API")
 
@@ -48,12 +39,13 @@ def clasificar_commit(payload: CommitRequest):
         resp = requests.post(
             OLLAMA_URL,
             json={"model": MODEL_NAME, "prompt": prompt, "stream": False},
-            timeout=60,
+            timeout=90,
         )
         resp.raise_for_status()
-        raw_text = resp.json().get("response", "").strip().lower()
-        first_token = raw_text.split()[0].strip(".,:;\"'`") if raw_text else "chore"
-        tipo = first_token if first_token in ALLOWED_TYPES else "chore"
+        raw = resp.json().get("response", "").strip().lower()
+        lines = [ln.strip(" .\"'`") for ln in raw.splitlines() if ln.strip()]
+        candidate = lines[0] if lines else "chore"
+        tipo = candidate if candidate in VALID_TYPES else candidate[:32]
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Error con Ollama: {exc}") from exc
 
