@@ -1,4 +1,5 @@
 import os
+import re
 import requests
 import psycopg
 from fastapi import FastAPI, HTTPException
@@ -23,6 +24,20 @@ class CommitRequest(BaseModel):
     mensaje: str
 
 
+def extraer_tipo(raw_text: str) -> str:
+    cleaned = raw_text.strip().lower()
+    if not cleaned:
+        return "chore"
+    first_line = cleaned.splitlines()[0].strip(" .\"'`")
+    token = re.split(r"[:\s(]+", first_line)[0].strip(" .\"'`")
+    if token in VALID_TYPES:
+        return token
+    for valid in VALID_TYPES:
+        if re.search(rf"\b{valid}\b", first_line):
+            return valid
+    return token[:32] if token else "chore"
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "model": MODEL_NAME}
@@ -42,10 +57,7 @@ def clasificar_commit(payload: CommitRequest):
             timeout=90,
         )
         resp.raise_for_status()
-        raw = resp.json().get("response", "").strip().lower()
-        lines = [ln.strip(" .\"'`") for ln in raw.splitlines() if ln.strip()]
-        candidate = lines[0] if lines else "chore"
-        tipo = candidate if candidate in VALID_TYPES else candidate[:32]
+        tipo = extraer_tipo(resp.json().get("response", ""))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Error con Ollama: {exc}") from exc
 
