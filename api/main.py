@@ -85,3 +85,34 @@ def clasificar_commit(payload: CommitRequest):
         "confianza": float(row[4]),
         "creado_en": str(row[5]),
     }
+
+
+@app.get("/commits")
+def listar_commits(limit: int = 20):
+    try:
+        with psycopg.connect(DB_DSN) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, hash, mensaje, tipo, confianza, creado_en
+                    FROM commits
+                    ORDER BY id DESC
+                    LIMIT %s;
+                    """,
+                    (limit,),
+                )
+                rows = cur.fetchall()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Error en PostgreSQL: {exc}") from exc
+
+    return [
+        {
+            "id": r[0],
+            "hash": r[1],
+            "mensaje": r[2],
+            "tipo": r[3],
+            "confianza": float(r[4]),
+            "creado_en": str(r[5]),
+        }
+        for r in rows
+    ]
